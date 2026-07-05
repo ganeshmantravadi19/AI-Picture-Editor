@@ -16,6 +16,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
+import { useTheme } from '../theme/ThemeContext';
+
 interface ProcessingOverlayProps {
   visible: boolean;
   statusText?: string;
@@ -23,8 +25,9 @@ interface ProcessingOverlayProps {
 
 export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
   visible,
-  statusText = 'AI is processing your image...',
+  statusText = 'Developing your image...',
 }) => {
+  const { colors } = useTheme();
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const rotateAnim = useRef(new Animated.Value(0)).current;
 
@@ -77,32 +80,41 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
 
   return (
     <Modal transparent animationType="fade" visible={visible}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
+      <View style={[styles.overlay, { backgroundColor: colors.overlay }]}>
+        <View style={[styles.card, { backgroundColor: colors.surface }]}>
           <Animated.View
             style={[
               styles.iconContainer,
+              { backgroundColor: colors.primaryLight },
               { transform: [{ scale: pulseAnim }] },
             ]}
           >
             <Animated.View
               style={{ transform: [{ rotate: rotateInterpolation }] }}
             >
-              <Ionicons name="sparkles-outline" size={48} color="#4361ee" />
+              <Ionicons name="sparkles-outline" size={48} color={colors.primary} />
             </Animated.View>
           </Animated.View>
 
-          <Text style={styles.title}>Processing</Text>
-          <Text style={styles.statusText}>{statusText}</Text>
+          <Text style={[styles.title, { color: colors.text }]}>Processing</Text>
+          <Text style={[styles.statusText, { color: colors.textSecondary }]}>
+            {statusText}
+          </Text>
 
           <View style={styles.stepsRow}>
-            <View style={styles.stepDot} />
-            <View style={[styles.stepDot, styles.stepDotActive]} />
-            <View style={styles.stepDot} />
+            <View style={[styles.stepDot, { backgroundColor: colors.divider }]} />
+            <View
+              style={[
+                styles.stepDot,
+                styles.stepDotActive,
+                { backgroundColor: colors.primary },
+              ]}
+            />
+            <View style={[styles.stepDot, { backgroundColor: colors.divider }]} />
           </View>
 
-          <Text style={styles.hint}>
-            Applying AI-powered filters...
+          <Text style={[styles.hint, { color: colors.textSecondary }]}>
+            Compiling and applying your edit...
           </Text>
         </View>
       </View>
@@ -113,28 +125,20 @@ export const ProcessingOverlay: React.FC<ProcessingOverlayProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   card: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     paddingVertical: 40,
     paddingHorizontal: 32,
     alignItems: 'center',
     marginHorizontal: 32,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
   },
   iconContainer: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: '#eef2ff',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -142,12 +146,10 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#1a1a2e',
     marginBottom: 8,
   },
   statusText: {
     fontSize: 14,
-    color: '#6c757d',
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 20,
@@ -161,14 +163,11 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#d1d5db',
   },
   stepDotActive: {
-    backgroundColor: '#4361ee',
     width: 24,
   },
   hint: {
     fontSize: 12,
-    color: '#9ca3af',
   },
 });
