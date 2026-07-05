@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Latitude",
+    "slug": "latitude",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.latitude.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Allow AI Picture Editor to access your photo library to edit images.",
+        "NSCameraUsageDescription": "Allow AI Picture Editor to use your camera to take photos for editing.",
+        "NSPhotoLibraryAddUsageDescription": "Allow AI Picture Editor to save edited images to your photo library."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#d9a15b"
+      },
+      "package": "com.latitude.app",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ],
+      "usesCleartextTraffic": true
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow AI Picture Editor to access your photos.",
+          "cameraPermission": "Allow AI Picture Editor to access your camera."
+        }
+      ],
+      "expo-file-system"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "YOUR_EAS_PROJECT_ID"
+      }
+    }
+  }
+}

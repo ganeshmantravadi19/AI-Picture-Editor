@@ -1,0 +1,403 @@
+/**
+ * API service for communicating with the AI Picture Editor backend.
+ * Provides typed methods for image upload, processing, and compilation.
+ */
+
+import * as FileSystem from 'expo-file-system';
+import {
+  ApiConfig,
+  ImageUploadResponse,
+  PipelineResponse,
+  ErrorResponse,
+  ProcessingResult,
+  VideoPipelineResponse,
+  FrameEffect,
+} from '../types';
+
+// ---------------------------------------------------------------------------
+// Default configuration
+// ---------------------------------------------------------------------------
+
+import { Platform } from 'react-native';
+
+/**
+ * Android emulator uses 10.0.2.2 to reach host localhost.
+ * Physical devices require the LAN IP of the workstation.
+ * Falls back to environment variable EXPO_PUBLIC_API_URL if set.
+ */
+function getDefaultBaseUrl(): string {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (envUrl) return envUrl;
+
+  const lanIp = process.env.EXPO_PUBLIC_LAN_IP;
+  if (lanIp) return `http://${lanIp}:8000`;
+
+  if (Platform.OS === 'android') {
+    return 'http://10.0.2.2:8000';
+  }
+  return 'http://localhost:8000';
+}
+
+const DEFAULT_CONFIG: ApiConfig = {
+  baseUrl: getDefaultBaseUrl(),
+  timeoutMs: 60000,
+  maxImageDimension: 2048,
+  uploadQuality: 85,
+};
+
+// ---------------------------------------------------------------------------
+// API Client
+// ---------------------------------------------------------------------------
+
+class ApiClient {
+  private config: ApiConfig;
+  private abortController: AbortController | null = null;
+
+  constructor(config: Partial<ApiConfig> = {}) {
+    this.config = { ...DEFAULT_CONFIG, ...config };
+  }
+
+  /**
+   * Update configuration at runtime (e.g., after user changes server).
+   */
+  updateConfig(partial: Partial<ApiConfig>): void {
+    this.config = { ...this.config, ...partial };
+  }
+
+  getConfig(): Readonly<ApiConfig> {
+    return this.config;
+  }
+
+  // ------------------------------------------------------------------
+  // Upload an image
+  // ------------------------------------------------------------------
+
+  async uploadImage(
+    imageUri: string,
+    fileName: string,
+    mimeType: string,
+  ): Promise<ImageUploadResponse> {
+    const formData = new FormData();
+    formData.append('file', {
+      uri: imageUri,
+      name: fileName || 'photo.jpg',
+      type: mimeType || 'image/jpeg',
+    } as any);
+
+    const response = await this.fetch('/api/v1/upload', {
+      method: 'POST',
+      body: formData,
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Upload failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Process an uploaded image with a pipeline JSON
+  // ------------------------------------------------------------------
+
+  async processImage(
+    requestId: string,
+    pipelineJson: string,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    formData.append('pipeline_json', pipelineJson);
+
+    const response = await this.fetch(`/api/v1/process/${requestId}`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Processing failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Upload + process in single request
+  // ------------------------------------------------------------------
+
+  async uploadAndProcess(
+    imageUri: string,
+    fileName: string,
+    mimeType: string,
+    pipelineJson: string,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    formData.append('file', {
+      uri: imageUri,
+      name: fileName || 'photo.jpg',
+      type: mimeType || 'image/jpeg',
+    } as any);
+    formData.append('pipeline_json', pipelineJson);
+
+    const response = await this.fetch('/api/v1/process-upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Upload & process failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Compile natural language prompt to pipeline JSON
+  // ------------------------------------------------------------------
+
+  async compilePrompt(prompt: string): Promise<object> {
+    const formData = new FormData();
+    formData.append('prompt', prompt);
+
+    const response = await this.fetch('/api/v1/compile', {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Compilation failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Full NL → process pipeline (single request)
+  // ------------------------------------------------------------------
+
+  async nlpProcess(
+    imageUri: string,
+    fileName: string,
+    mimeType: string,
+    prompt: string,
+    abortSignal?: AbortSignal,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    formData.append('file', {
+      uri: imageUri,
+      name: fileName || 'photo.jpg',
+      type: mimeType || 'image/jpeg',
+    } as any);
+    formData.append('prompt', prompt);
+
+    const response = await this.fetch('/api/v1/nlp-process', {
+      method: 'POST',
+      body: formData,
+      signal: abortSignal,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'NL processing failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Health check
+  // ------------------------------------------------------------------
+
+  async healthCheck(): Promise<boolean> {
+    try {
+      const response = await this.fetch('/health', { method: 'GET' });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Generate video from images with effects
+  // ------------------------------------------------------------------
+
+  async generateVideoFromImages(
+    imageUris: { uri: string; fileName: string; mimeType: string }[],
+    effects: FrameEffect[],
+    fps: number = 10,
+    transitionFrames: number = 15,
+    abortSignal?: AbortSignal,
+  ): Promise<VideoPipelineResponse> {
+    const formData = new FormData();
+
+    for (const img of imageUris) {
+      formData.append('files', {
+        uri: img.uri,
+        name: img.fileName || 'frame.jpg',
+        type: img.mimeType || 'image/jpeg',
+      } as any);
+    }
+
+    formData.append('effects_json', JSON.stringify(effects));
+    formData.append('fps', String(fps));
+    formData.append('transition_frames', String(transitionFrames));
+
+    const response = await this.fetch('/api/v1/video/generate-from-images', {
+      method: 'POST',
+      body: formData,
+      signal: abortSignal,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Video generation failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Process a video with effects
+  // ------------------------------------------------------------------
+
+  async processVideo(
+    videoUri: string,
+    fileName: string,
+    mimeType: string,
+    effects: FrameEffect[],
+    abortSignal?: AbortSignal,
+  ): Promise<VideoPipelineResponse> {
+    const formData = new FormData();
+    formData.append('file', {
+      uri: videoUri,
+      name: fileName || 'video.mp4',
+      type: mimeType || 'video/mp4',
+    } as any);
+    formData.append('effects_json', JSON.stringify(effects));
+
+    const response = await this.fetch('/api/v1/video/process', {
+      method: 'POST',
+      body: formData,
+      signal: abortSignal,
+    });
+
+    if (!response.ok) {
+      const errorBody: ErrorResponse = await response.json();
+      throw new ApiError(
+        errorBody.message || 'Video processing failed',
+        errorBody.error_code,
+        response.status,
+        errorBody,
+      );
+    }
+
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Cancel any in-flight request
+  // ------------------------------------------------------------------
+
+  cancelRequests(): void {
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Internal fetch wrapper with timeout + abort
+  // ------------------------------------------------------------------
+
+  private async fetch(
+    path: string,
+    options: RequestInit & { signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    const url = `${this.config.baseUrl}${path}`;
+
+    // Create a new AbortController for this request if none provided
+    const abortController = new AbortController();
+    this.abortController = abortController;
+
+    const timeoutId = setTimeout(() => {
+      abortController.abort();
+    }, this.config.timeoutMs);
+
+    try {
+      const response = await fetch(url, {
+        ...options,
+        signal: options.signal || abortController.signal,
+      });
+      return response;
+    } finally {
+      clearTimeout(timeoutId);
+      if (this.abortController === abortController) {
+        this.abortController = null;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Custom error class
+// ---------------------------------------------------------------------------
+
+export class ApiError extends Error {
+  public readonly code: string;
+  public readonly statusCode: number;
+  public readonly errorResponse: ErrorResponse;
+
+  constructor(
+    message: string,
+    code: string,
+    statusCode: number,
+    errorResponse: ErrorResponse,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.statusCode = statusCode;
+    this.errorResponse = errorResponse;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Singleton export
+// ---------------------------------------------------------------------------
+
+export const apiClient = new ApiClient();
