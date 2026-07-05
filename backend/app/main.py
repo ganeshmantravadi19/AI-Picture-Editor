@@ -9,6 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
+import pillow_heif
 import uvicorn
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     Performs startup initialization and shutdown cleanup.
     """
     # ---- Startup ----
+    pillow_heif.register_heif_opener()
     logger.info(
         "AI Picture Editor backend starting — "
         "host=%s port=%d log_level=%s",

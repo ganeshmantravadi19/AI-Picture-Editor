@@ -416,7 +416,7 @@ class DeepSeekResponse(BaseModel):
     created: int
     model: str
     choices: list[dict[str, Any]]
-    usage: dict[str, int] = Field(default_factory=dict)
+    usage: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def extract_pipeline(self) -> "DeepSeekResponse":
