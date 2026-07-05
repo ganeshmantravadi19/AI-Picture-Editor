@@ -1,239 +1,248 @@
 /**
- * Home Screen — Latitude entry point.
- *
- * Shows edit history grid or empty state, plus a "New Edit" CTA.
- * Uses theme tokens, haptics, and Reanimated for cross-fade transitions.
+ * Home Screen — Latitude's entry point.
+ * Wordmark header, grid of past edits from the history store, empty state,
+ * and the "New Edit" call to action.
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
-  FlatList,
-  TouchableOpacity,
   StyleSheet,
+  FlatList,
   Image,
+  TouchableOpacity,
   Dimensions,
-  ActivityIndicator,
+  SafeAreaView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useTheme } from '../theme/ThemeContext';
-import {
-  HistoryEntry,
-  listEntries,
-  getHistoryImageUri,
-} from '../services/historyStore';
+import { historyStore, HistoryEntry } from '../services/historyStore';
+import type { RootStackParamList } from '../navigation/types';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 const { width: screenWidth } = Dimensions.get('window');
-const CARD_GAP = 12;
-const CARD_WIDTH = (screenWidth - 48 - CARD_GAP) / 2;
+const GRID_GAP = 12;
+const H_PADDING = 16;
+const TILE_WIDTH = (screenWidth - H_PADDING * 2 - GRID_GAP) / 2;
 
-export const HomeScreen: React.FC<{ navigation: any }> = ({ navigation }) => {
-  const { colors, spacing: sp, borderRadius: br, typography: typo } = useTheme();
+function formatDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export const HomeScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors, spacing: sp, borderRadius: br } = useTheme();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
-  const [loading, setLoading] = useState(true);
 
-  // Reload entries every time the screen is focused
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      (async () => {
-        const result = await listEntries();
-        if (active) {
-          setEntries(result);
-          setLoading(false);
-        }
-      })();
-      return () => { active = false; };
+      historyStore
+        .listEntries()
+        .then((list) => {
+          if (active) setEntries(list);
+        })
+        .catch((e) => console.warn('history load failed', e));
+      return () => {
+        active = false;
+      };
     }, []),
   );
 
-  const handleNewEdit = useCallback(() => {
+  const startNewEdit = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     navigation.navigate('Editor');
   }, [navigation]);
 
-  const handleOpenEntry = useCallback(
+  const openEntry = useCallback(
     (entry: HistoryEntry) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      navigation.navigate('Editor', {
-        replayEntry: {
-          id: entry.id,
-          beforeUri: getHistoryImageUri(entry.beforeFileName),
-          afterBase64: null, // will be loaded in Editor
-          afterFileName: entry.afterFileName,
-          prompt: entry.prompt,
-          operationsApplied: entry.operationsApplied,
-          processingTimeMs: entry.processingTimeMs,
-        },
-      });
+      Haptics.selectionAsync();
+      navigation.navigate('Editor', { replayEntry: entry });
     },
     [navigation],
   );
 
-  // ------------------------------------------------------------------
-  // Empty state
-  // ------------------------------------------------------------------
-
-  if (!loading && entries.length === 0) {
-    return (
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={styles.wordmark}>
-          <Ionicons name="aperture-outline" size={24} color={colors.primary} />
-          <Text style={[styles.wordmarkText, { color: colors.text }]}>Latitude</Text>
-        </View>
-        <View style={styles.emptyState}>
-          <View style={[styles.emptyIconCircle, { backgroundColor: colors.primaryLight }]}>
-            <Ionicons name="images-outline" size={48} color={colors.primary} />
-          </View>
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>No edits yet</Text>
-          <Text style={[styles.emptySubtitle, { color: colors.textSecondary }]}>
-            Your editing history will appear here.{'\n'}Start by creating your first edit.
-          </Text>
-          <TouchableOpacity
-            style={[
-              styles.newEditButton,
-              { backgroundColor: colors.primary, borderRadius: br.md },
-            ]}
-            onPress={handleNewEdit}
-            activeOpacity={0.85}
+  const renderTile = useCallback(
+    ({ item }: { item: HistoryEntry }) => (
+      <TouchableOpacity
+        style={[
+          styles.tile,
+          {
+            width: TILE_WIDTH,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            borderRadius: br.md,
+          },
+        ]}
+        onPress={() => openEntry(item)}
+        activeOpacity={0.8}
+      >
+        <Image
+          source={{ uri: item.afterPath }}
+          style={[styles.tileImage, { backgroundColor: colors.surfaceAlt }]}
+          resizeMode="cover"
+        />
+        <View style={styles.tileMeta}>
+          <Text
+            style={[styles.tilePrompt, { color: colors.text }]}
+            numberOfLines={2}
           >
-            <Ionicons name="add-circle-outline" size={20} color={colors.textInverse} />
-            <Text style={[styles.newEditText, { color: colors.textInverse }]}>
-              New Edit
-            </Text>
-          </TouchableOpacity>
+            {item.prompt}
+          </Text>
+          <Text style={[styles.tileDate, { color: colors.textSecondary }]}>
+            {formatDate(item.timestamp)}
+          </Text>
         </View>
-      </View>
-    );
-  }
-
-  // ------------------------------------------------------------------
-  // History grid
-  // ------------------------------------------------------------------
+      </TouchableOpacity>
+    ),
+    [colors, br, openEntry],
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <FlatList
-        data={entries}
-        keyExtractor={(item) => item.id}
-        numColumns={2}
-        contentContainerStyle={{ padding: 16, paddingTop: 8 }}
-        columnWrapperStyle={{ gap: CARD_GAP, marginBottom: CARD_GAP }}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <View style={styles.wordmark}>
-              <Ionicons name="aperture-outline" size={24} color={colors.primary} />
-              <Text style={[styles.wordmarkText, { color: colors.text }]}>Latitude</Text>
-            </View>
-            <TouchableOpacity
-              style={[
-                styles.newEditButton,
-                { backgroundColor: colors.primary, borderRadius: br.md },
-              ]}
-              onPress={handleNewEdit}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="add" size={18} color={colors.textInverse} />
-              <Text style={[styles.newEditText, { color: colors.textInverse }]}>
-                New
-              </Text>
-            </TouchableOpacity>
-          </View>
-        }
-        renderItem={({ item }) => (
-          <TouchableOpacity
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      <View style={styles.header}>
+        <Text style={[styles.wordmark, { color: colors.text }]}>LATITUDE</Text>
+        <Text style={[styles.tagline, { color: colors.textSecondary }]}>
+          AI-powered photo grading
+        </Text>
+      </View>
+
+      {entries.length === 0 ? (
+        <View style={styles.emptyState}>
+          <View
             style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderRadius: br.md,
-                borderColor: colors.border,
-              },
+              styles.emptyIcon,
+              { backgroundColor: colors.primaryLight, borderRadius: br.full },
             ]}
-            onPress={() => handleOpenEntry(item)}
-            activeOpacity={0.85}
           >
-            <Image
-              source={{ uri: getHistoryImageUri(item.afterFileName) }}
-              style={styles.cardImage}
-              resizeMode="cover"
-            />
-            <View style={styles.cardMeta}>
-              <Text
-                style={[styles.cardPrompt, { color: colors.text }]}
-                numberOfLines={2}
-              >
-                {item.prompt}
-              </Text>
-              <Text style={[styles.cardTime, { color: colors.textSecondary }]}>
-                {formatRelativeTime(item.timestamp)}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
-        ListFooterComponent={loading ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
-      />
-    </View>
+            <Ionicons name="aperture-outline" size={56} color={colors.primary} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            No edits yet
+          </Text>
+          <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+            Your finished edits will appear here.{'\n'}Start by creating your first one.
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={entries}
+          keyExtractor={(item) => item.id}
+          renderItem={renderTile}
+          numColumns={2}
+          columnWrapperStyle={{ gap: GRID_GAP }}
+          contentContainerStyle={{
+            paddingHorizontal: H_PADDING,
+            paddingBottom: 120,
+            gap: GRID_GAP,
+          }}
+          showsVerticalScrollIndicator={false}
+        />
+      )}
+
+      <View style={[styles.ctaContainer, { paddingHorizontal: sp.md }]}>
+        <TouchableOpacity
+          style={[
+            styles.ctaButton,
+            { backgroundColor: colors.primary, borderRadius: br.md },
+          ]}
+          onPress={startNewEdit}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="add-outline" size={22} color={colors.textInverse} />
+          <Text style={[styles.ctaText, { color: colors.textInverse }]}>
+            New Edit
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </SafeAreaView>
   );
 };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function formatRelativeTime(iso: string): string {
-  const now = Date.now();
-  const then = new Date(iso).getTime();
-  const diffMs = now - then;
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'Just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString();
-}
-
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  safeArea: { flex: 1 },
   header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingVertical: 16, paddingHorizontal: 4, marginBottom: 4,
+    paddingHorizontal: 16,
+    paddingTop: 24,
+    paddingBottom: 20,
   },
   wordmark: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
+    fontSize: 26,
+    fontWeight: '800',
+    letterSpacing: 6,
   },
-  wordmarkText: {
-    fontSize: 22, fontWeight: '700', letterSpacing: -0.3,
+  tagline: {
+    fontSize: 13,
+    letterSpacing: 0.5,
+    marginTop: 4,
   },
-  newEditButton: {
-    flexDirection: 'row', alignItems: 'center', gap: 6,
-    paddingVertical: 10, paddingHorizontal: 18,
+  tile: {
+    borderWidth: 1,
+    overflow: 'hidden',
   },
-  newEditText: { fontSize: 14, fontWeight: '600' },
-
-  // Empty state
-  emptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
-  emptyIconCircle: {
-    width: 100, height: 100, borderRadius: 50,
-    justifyContent: 'center', alignItems: 'center', marginBottom: 20,
+  tileImage: {
+    width: '100%',
+    aspectRatio: 1,
   },
-  emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 8 },
-  emptySubtitle: { fontSize: 14, textAlign: 'center', lineHeight: 20, marginBottom: 28 },
-
-  // Grid cards
-  card: { width: CARD_WIDTH, borderWidth: 1, overflow: 'hidden' },
-  cardImage: { width: '100%', height: CARD_WIDTH, backgroundColor: '#262628' },
-  cardMeta: { padding: 10, gap: 4 },
-  cardPrompt: { fontSize: 12, fontWeight: '500', lineHeight: 16 },
-  cardTime: { fontSize: 11 },
+  tileMeta: { padding: 10 },
+  tilePrompt: {
+    fontSize: 12,
+    fontWeight: '500',
+    lineHeight: 16,
+  },
+  tileDate: {
+    fontSize: 11,
+    marginTop: 4,
+    letterSpacing: 0.5,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+  },
+  emptyIcon: {
+    width: 112,
+    height: 112,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 20,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  emptyText: {
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  ctaContainer: {
+    position: 'absolute',
+    bottom: 24,
+    left: 0,
+    right: 0,
+  },
+  ctaButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 16,
+  },
+  ctaText: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+  },
 });
