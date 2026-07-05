@@ -36,23 +36,23 @@ export interface ThemeColors {
 }
 
 const lightColors: ThemeColors = {
-  primary: '#b8823f',
-  primaryLight: '#faf3eb',
-  primaryDark: '#8b5e2b',
-  background: '#fafafa',
+  primary: '#b3782f',
+  primaryLight: '#f4e8d7',
+  primaryDark: '#8a5a1e',
+  background: '#faf9f7',
   surface: '#ffffff',
-  surfaceAlt: '#f5f5f5',
-  text: '#1c1c1e',
-  textSecondary: '#6e6e73',
+  surfaceAlt: '#f1efeb',
+  text: '#1c1917',
+  textSecondary: '#6f6a63',
   textInverse: '#ffffff',
   success: '#10b981',
   error: '#e63946',
   warning: '#f59e0b',
   info: '#3b82f6',
-  border: '#e5e5ea',
-  divider: '#d1d1d6',
+  border: '#e7e2da',
+  divider: '#d6d0c6',
   overlay: 'rgba(0,0,0,0.65)',
-  shimmer: ['#e5e5ea', '#f5f5f5', '#e5e5ea'],
+  shimmer: ['#e7e2da', '#f1efeb', '#e7e2da'],
 };
 
 const darkColors: ThemeColors = {
