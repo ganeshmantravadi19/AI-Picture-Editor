@@ -43,6 +43,7 @@ interface ResultViewProps {
   processingTimeMs: number;
   operationsApplied: string[];
   onReset: () => void;
+  isReplay?: boolean;
 }
 
 const { width: screenWidth } = Dimensions.get('window');
