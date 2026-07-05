@@ -62,8 +62,8 @@ const darkColors: ThemeColors = {
   background: '#121212',
   surface: '#1c1c1e',
   surfaceAlt: '#262628',
-  text: '#e4e4e7',
-  textSecondary: '#a1a1aa',
+  text: '#ececec',
+  textSecondary: '#9c9c9e',
   textInverse: '#121212',
   success: '#34d399',
   error: '#f87171',
@@ -72,7 +72,7 @@ const darkColors: ThemeColors = {
   border: '#333335',
   divider: '#444447',
   overlay: 'rgba(0,0,0,0.8)',
-  shimmer: ['#333335', '#444447', '#333335'],
+  shimmer: ['#262628', '#333335', '#262628'],
 };
 
 // ---------------------------------------------------------------------------
