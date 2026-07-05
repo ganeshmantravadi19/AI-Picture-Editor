@@ -257,6 +257,55 @@ class ApiClient {
   }
 
   // ------------------------------------------------------------------
+  // Agentic auto-enhance — AI analyzes image, decides best edits
+  // ------------------------------------------------------------------
+
+  async autoEnhance(
+    imageUri: string,
+    fileName: string,
+    mimeType: string,
+    abortSignal?: AbortSignal,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
+    const response = await this.fetch('/api/v1/auto-enhance', { method: 'POST', body: formData, signal: abortSignal });
+    if (!response.ok) {
+      const err: ErrorResponse = await response.json();
+      throw new ApiError(err.message || 'Auto-enhance failed', err.error_code, response.status, err);
+    }
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // AI Describe + Enhance — agentic: describe image then enhance
+  // ------------------------------------------------------------------
+
+  async aiDescribe(
+    imageUri: string, fileName: string, mimeType: string, abortSignal?: AbortSignal,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
+    const response = await this.fetch('/api/v1/ai-describe', { method: 'POST', body: formData, signal: abortSignal });
+    if (!response.ok) { const err: ErrorResponse = await response.json(); throw new ApiError(err.message || 'AI Describe failed', err.error_code, response.status, err); }
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
+  // Style Transfer — apply an artistic style
+  // ------------------------------------------------------------------
+
+  async styleTransfer(
+    imageUri: string, fileName: string, mimeType: string, style: string, abortSignal?: AbortSignal,
+  ): Promise<PipelineResponse> {
+    const formData = new FormData();
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
+    formData.append('style', style);
+    const response = await this.fetch('/api/v1/style-transfer', { method: 'POST', body: formData, signal: abortSignal });
+    if (!response.ok) { const err: ErrorResponse = await response.json(); throw new ApiError(err.message || 'Style transfer failed', err.error_code, response.status, err); }
+    return response.json();
+  }
+
+  // ------------------------------------------------------------------
   // Health check
   // ------------------------------------------------------------------
 
@@ -283,11 +332,7 @@ class ApiClient {
     const formData = new FormData();
 
     for (const img of imageUris) {
-      formData.append('files', {
-        uri: img.uri,
-        name: img.fileName || 'frame.jpg',
-        type: img.mimeType || 'image/jpeg',
-      } as any);
+      await this._appendImage(formData, 'files', img.uri, img.fileName || 'frame.jpg', img.mimeType || 'image/jpeg');
     }
 
     formData.append('effects_json', JSON.stringify(effects));
@@ -298,7 +343,7 @@ class ApiClient {
       method: 'POST',
       body: formData,
       signal: abortSignal,
-    });
+    }, 300000); // 5 min timeout for video
 
     if (!response.ok) {
       const errorBody: ErrorResponse = await response.json();
@@ -325,11 +370,19 @@ class ApiClient {
     abortSignal?: AbortSignal,
   ): Promise<VideoPipelineResponse> {
     const formData = new FormData();
-    formData.append('file', {
-      uri: videoUri,
-      name: fileName || 'video.mp4',
-      type: mimeType || 'video/mp4',
-    } as any);
+
+    if (Platform.OS === 'web') {
+      try {
+        const resp = await fetch(videoUri);
+        const blob = await resp.blob();
+        formData.append('file', blob, fileName || 'video.mp4');
+      } catch {
+        formData.append('file', { uri: videoUri, name: fileName || 'video.mp4', type: mimeType || 'video/mp4' } as any);
+      }
+    } else {
+      formData.append('file', { uri: videoUri, name: fileName || 'video.mp4', type: mimeType || 'video/mp4' } as any);
+    }
+
     formData.append('effects_json', JSON.stringify(effects));
 
     const response = await this.fetch('/api/v1/video/process', {
@@ -369,16 +422,15 @@ class ApiClient {
   private async fetch(
     path: string,
     options: RequestInit & { signal?: AbortSignal } = {},
+    timeoutMs?: number,
   ): Promise<Response> {
     const url = `${this.config.baseUrl}${path}`;
-
-    // Create a new AbortController for this request if none provided
     const abortController = new AbortController();
     this.abortController = abortController;
 
     const timeoutId = setTimeout(() => {
       abortController.abort();
-    }, this.config.timeoutMs);
+    }, timeoutMs ?? this.config.timeoutMs);
 
     try {
       const response = await fetch(url, {

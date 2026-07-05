@@ -63,7 +63,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   onReset,
   resetLabel = 'Edit Another Image',
 }) => {
-  const { colors, spacing: sp, borderRadius: br } = useTheme();
+  const { colors, spacing: sp = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 }, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
   const [comparisonMode, setComparisonMode] = useState<'slider' | 'zoom'>(
     beforeImageUri ? 'slider' : 'zoom',
   );
@@ -184,7 +184,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         </View>
 
         {operationsApplied.length > 0 && (
-          <View style={{ marginTop: sp.sm }}>
+          <View style={{ marginTop: 8 }}>
             <Text
               style={[
                 styles.operationsLabel,
@@ -212,7 +212,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
         )}
       </View>
 
-      <View style={[styles.actionRow, { marginTop: sp.md, gap: sp.sm }]}>
+      <View style={[styles.actionRow, { marginTop: 16, gap: 8 }]}>
         <TouchableOpacity
           style={styles.actionButton}
           onPress={saveToGallery}
@@ -254,7 +254,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
           {
             borderColor: colors.primary,
             marginTop: sp.md,
-            paddingVertical: sp.sm,
+            paddingVertical: 8,
             paddingHorizontal: sp.lg,
             borderRadius: br.md,
           },

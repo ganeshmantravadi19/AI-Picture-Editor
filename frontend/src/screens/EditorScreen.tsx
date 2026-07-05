@@ -12,6 +12,7 @@ import {
   Image,
   Text,
   TouchableOpacity,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -33,7 +34,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Editor'>;
 
 export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const replayEntry = route.params?.replayEntry;
-  const { colors, borderRadius: br } = useTheme();
+  const { colors, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
   const {
     state,
     selectedImage,
@@ -66,33 +67,17 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const handlePromptSubmit = useCallback(
     async (prompt: string) => {
       if (!selectedImage) return;
-
       dispatch({ type: 'START_PROCESSING' });
-
       const abortController = new AbortController();
       abortRef.current = abortController;
-
       try {
         const response = await apiClient.nlpProcess(
-          selectedImage.uri,
-          selectedImage.fileName || 'photo.jpg',
-          selectedImage.mimeType,
-          prompt,
-          abortController.signal,
+          selectedImage.uri, selectedImage.fileName || 'photo.jpg',
+          selectedImage.mimeType, prompt, abortController.signal,
         );
-
         if (!abortController.signal.aborted) {
           dispatch({ type: 'PROCESSING_SUCCESS', payload: response });
-          // Fire-and-forget: history must never block the result render.
-          historyStore
-            .saveEntry({
-              prompt,
-              processingTimeMs: response.processing_time_ms,
-              operationsApplied: response.operations_applied,
-              beforeUri: selectedImage.uri,
-              afterBase64: response.image_base64,
-            })
-            .catch((e) => console.warn('history save failed', e));
+          historyStore.saveEntry({ prompt, processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied, beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
         }
       } catch (err: any) {
         if (abortController.signal.aborted) {
@@ -123,6 +108,52 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
     },
     [selectedImage, dispatch],
   );
+
+  const handleAutoEnhance = useCallback(async () => {
+    if (!selectedImage) return;
+    dispatch({ type: 'START_PROCESSING' });
+    const abortController = new AbortController();
+    abortRef.current = abortController;
+    try {
+      const response = await apiClient.autoEnhance(
+        selectedImage.uri, selectedImage.fileName || 'photo.jpg',
+        selectedImage.mimeType, abortController.signal,
+      );
+      if (!abortController.signal.aborted) {
+        dispatch({ type: 'PROCESSING_SUCCESS', payload: response });
+        historyStore.saveEntry({ prompt: 'Auto Enhance', processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied, beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
+      }
+    } catch (err: any) {
+      if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
+      dispatch({ type: 'PROCESSING_ERROR', payload: { error_code: 'auto_enhance_failed', message: err?.message || 'Auto-enhance failed', timestamp: new Date().toISOString() } });
+    } finally { abortRef.current = null; }
+  }, [selectedImage, dispatch]);
+
+  const handleAiDescribe = useCallback(async () => {
+    if (!selectedImage) return;
+    dispatch({ type: 'START_PROCESSING' });
+    const abortController = new AbortController(); abortRef.current = abortController;
+    try {
+      const r = await apiClient.aiDescribe(selectedImage.uri, selectedImage.fileName || 'photo.jpg', selectedImage.mimeType, abortController.signal);
+      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: 'AI Describe', processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied, beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
+    } catch (err: any) {
+      if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
+      dispatch({ type: 'PROCESSING_ERROR', payload: { error_code: 'ai_describe_failed', message: err?.message || 'Failed', timestamp: new Date().toISOString() } });
+    } finally { abortRef.current = null; }
+  }, [selectedImage, dispatch]);
+
+  const handleStyleTransfer = useCallback(async (style: string) => {
+    if (!selectedImage) return;
+    dispatch({ type: 'START_PROCESSING' });
+    const abortController = new AbortController(); abortRef.current = abortController;
+    try {
+      const r = await apiClient.styleTransfer(selectedImage.uri, selectedImage.fileName || 'photo.jpg', selectedImage.mimeType, style, abortController.signal);
+      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: `Style: ${style}`, processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied, beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
+    } catch (err: any) {
+      if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
+      dispatch({ type: 'PROCESSING_ERROR', payload: { error_code: 'style_transfer_failed', message: err?.message || 'Failed', timestamp: new Date().toISOString() } });
+    } finally { abortRef.current = null; }
+  }, [selectedImage, dispatch]);
 
   const handleRetry = useCallback(() => {
     dispatch({ type: 'RECOVER_FROM_ERROR' });
@@ -181,7 +212,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
               <View
                 style={[
                   styles.imageInfo,
-                  { backgroundColor: colors.surfaceAlt, borderRadius: br.sm },
+                  { backgroundColor: colors.surfaceAlt, borderRadius: 8 },
                 ]}
               >
                 <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
@@ -191,6 +222,41 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
                 </Text>
               </View>
             </View>
+
+            {/* Agentic Auto Enhance */}
+            <TouchableOpacity
+              style={[styles.autoBtn, { backgroundColor: colors.primaryLight, borderColor: colors.primary, borderRadius: br.md }]}
+              onPress={handleAutoEnhance}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="flash" size={18} color={colors.primary} />
+              <Text style={[styles.autoBtnText, { color: colors.primary }]}>Auto Enhance — AI decides best edit</Text>
+            </TouchableOpacity>
+
+            {/* AI Describe */}
+            <TouchableOpacity
+              style={[styles.autoBtn, { backgroundColor: colors.surfaceAlt, borderColor: colors.border, borderRadius: br.md }]}
+              onPress={handleAiDescribe}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="eye-outline" size={18} color={colors.text} />
+              <Text style={[styles.autoBtnText, { color: colors.text }]}>AI Describe + Enhance</Text>
+            </TouchableOpacity>
+
+            {/* Quick Style Chips */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.styleRow} contentContainerStyle={{ gap: 6, paddingRight: 16 }}>
+              {['Watercolor', 'Oil Painting', 'Sketch', 'Noir', 'Cyberpunk', 'Pop Art'].map((s) => (
+                <TouchableOpacity
+                  key={s}
+                  style={[styles.styleChip, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+                  onPress={() => handleStyleTransfer(s.toLowerCase().replace(' ', '-'))}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.styleChipText, { color: colors.text }]}>{s}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
             <PromptInput onSubmit={handlePromptSubmit} />
           </View>
         );
@@ -312,4 +378,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   blurredBackground: { opacity: 0.6 },
+  autoBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 12, marginHorizontal: 16, marginBottom: 8, borderWidth: 1 },
+  autoBtnText: { fontSize: 14, fontWeight: '600' },
+  styleRow: { marginBottom: 8 },
+  styleChip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1 },
+  styleChipText: { fontSize: 13, fontWeight: '500' },
 });

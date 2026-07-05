@@ -382,6 +382,140 @@ async def nlp_upload_and_process(
     return response
 
 
+@router.post(
+    "/auto-enhance",
+    response_model=PipelineResponse,
+    summary="Agentic auto-enhance: AI analyzes image and applies optimal edits",
+)
+async def auto_enhance(
+    file: UploadFile = File(...),
+) -> PipelineResponse:
+    """
+    Agentic endpoint: AI analyzes your image and autonomously decides
+    which operations to apply — no prompt needed.
+    """
+    try:
+        image_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ErrorResponse(error_code="read_failed", message=str(exc)).model_dump())
+
+    if len(image_bytes) > settings.max_upload_bytes:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=ErrorResponse(error_code="file_too_large", message="File exceeds limit").model_dump())
+
+    from PIL import Image
+    import numpy as np
+    import io as std_io
+
+    img = Image.open(std_io.BytesIO(image_bytes))
+    arr = np.array(img.convert("RGB"))
+    h, w = arr.shape[:2]
+    brightness = float(np.mean(arr))
+    contrast = float(np.std(arr))
+    r, g, b = float(np.median(arr[:,:,0])), float(np.median(arr[:,:,1])), float(np.median(arr[:,:,2]))
+
+    analysis = f"Image: {w}x{h}px. Brightness: {brightness:.0f}/255. Contrast(std): {contrast:.0f}. RGB median: R={r:.0f} G={g:.0f} B={b:.0f}."
+
+    agentic_prompt = (
+        f"{analysis} Analyze and return the optimal pipeline to make this image look professional. "
+        "If dark, brighten. If flat, boost contrast. If dull, add warmth. Do NOT over-process."
+    )
+
+    client = _get_deepseek()
+    try:
+        pipeline_dict = await client.compile_pipeline(agentic_prompt)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=ErrorResponse(error_code="deepseek_failed", message=str(exc)).model_dump())
+
+    orchestrator = _get_orchestrator()
+    success, response, _ = orchestrator.process_with_json(image_bytes, json.dumps(pipeline_dict))
+    if not success:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=response.model_dump())
+    return response
+
+
+@router.post(
+    "/ai-describe",
+    response_model=PipelineResponse,
+    summary="AI describes what it sees then enhances the image",
+)
+async def ai_describe_and_enhance(
+    file: UploadFile = File(...),
+) -> PipelineResponse:
+    """Agentic: AI describes the image content, then decides what would improve it."""
+    try:
+        image_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ErrorResponse(error_code="read_failed", message=str(exc)).model_dump())
+
+    from PIL import Image
+    import numpy as np
+    import io as std_io
+
+    img = Image.open(std_io.BytesIO(image_bytes))
+    arr = np.array(img.convert("RGB"))
+    h, w = arr.shape[:2]
+    brightness = float(np.mean(arr))
+    contrast = float(np.std(arr))
+    r, g, b = float(np.median(arr[:,:,0])), float(np.median(arr[:,:,1])), float(np.median(arr[:,:,2]))
+
+    analysis = f"Image: {w}x{h}px, brightness={brightness:.0f}/255, contrast_std={contrast:.0f}, color_balance_R={r:.0f}_G={g:.0f}_B={b:.0f}."
+
+    describe_prompt = f"{analysis} First, describe what you see in this image in one sentence. Then, suggest and apply the optimal photo enhancements to make it look professional. Return both the description and the pipeline JSON."
+
+    client = _get_deepseek()
+    try:
+        result = await client.compile_pipeline(describe_prompt)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=ErrorResponse(error_code="deepseek_failed", message=str(exc)).model_dump())
+
+    pipeline_dict = result if "pipeline" in result else {"pipeline": [{"operation": "contrast", "exposure": 1.1}]}
+    orchestrator = _get_orchestrator()
+    success, response, _ = orchestrator.process_with_json(image_bytes, json.dumps(pipeline_dict))
+    if not success:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=response.model_dump())
+    return response
+
+
+@router.post(
+    "/style-transfer",
+    response_model=PipelineResponse,
+    summary="Apply an artistic style to the image",
+)
+async def style_transfer(
+    file: UploadFile = File(...),
+    style: str = Form(..., description="Art style: watercolor, oil-painting, sketch, pop-art, noir, vintage, cyberpunk, pastel"),
+) -> PipelineResponse:
+    """Transfer an artistic style onto your image."""
+    try:
+        image_bytes = await file.read()
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=ErrorResponse(error_code="read_failed", message=str(exc)).model_dump())
+
+    style_prompts = {
+        "watercolor": "Apply a watercolor painting effect with soft edges, blended colors, and paper texture",
+        "oil-painting": "Apply an oil painting effect with visible brushstrokes, rich colors, and canvas texture",
+        "sketch": "Convert to pencil sketch with fine lines, light shading, and paper background",
+        "pop-art": "Apply pop art style with bold colors, high contrast, halftone dots, comic book feel",
+        "noir": "Apply film noir style: dramatic shadows, high contrast B&W, moody atmosphere",
+        "vintage": "Apply warm vintage film look with faded colors and slight grain",
+        "cyberpunk": "Apply cyberpunk neon style with blue/pink tones and high contrast",
+        "pastel": "Apply soft pastel tones with reduced contrast and dreamy atmosphere",
+    }
+    prompt = style_prompts.get(style.lower(), f"Apply a {style} artistic style effect")
+
+    client = _get_deepseek()
+    try:
+        pipeline_dict = await client.compile_pipeline(prompt)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=ErrorResponse(error_code="deepseek_failed", message=str(exc)).model_dump())
+
+    orchestrator = _get_orchestrator()
+    success, response, _ = orchestrator.process_with_json(image_bytes, json.dumps(pipeline_dict))
+    if not success:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=response.model_dump())
+    return response
+
+
 @router.get(
     "/image/{request_id}",
     summary="Download the processed image directly",

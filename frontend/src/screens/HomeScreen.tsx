@@ -39,7 +39,7 @@ function formatDate(timestamp: number): string {
 }
 
 export const HomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { colors, spacing: sp, borderRadius: br } = useTheme();
+  const { colors, spacing: sp = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 }, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
 
   useFocusEffect(
@@ -56,6 +56,11 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
       };
     }, []),
   );
+
+  const startVideo = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    navigation.navigate('VideoCreator');
+  }, [navigation]);
 
   const startNewEdit = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -150,17 +155,20 @@ export const HomeScreen: React.FC<Props> = ({ navigation }) => {
 
       <View style={[styles.ctaContainer, { paddingHorizontal: sp.md }]}>
         <TouchableOpacity
-          style={[
-            styles.ctaButton,
-            { backgroundColor: colors.primary, borderRadius: br.md },
-          ]}
+          style={[styles.ctaButton, { backgroundColor: colors.primary, borderRadius: br.md }]}
           onPress={startNewEdit}
           activeOpacity={0.8}
         >
           <Ionicons name="add-outline" size={22} color={colors.textInverse} />
-          <Text style={[styles.ctaText, { color: colors.textInverse }]}>
-            New Edit
-          </Text>
+          <Text style={[styles.ctaText, { color: colors.textInverse }]}>New Edit</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.ctaButton, { backgroundColor: colors.surfaceAlt, borderRadius: br.md, borderWidth: 1, borderColor: colors.border }]}
+          onPress={startVideo}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="videocam-outline" size={22} color={colors.primary} />
+          <Text style={[styles.ctaText, { color: colors.primary }]}>Create Video</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -232,8 +240,11 @@ const styles = StyleSheet.create({
     bottom: 24,
     left: 0,
     right: 0,
+    flexDirection: 'row',
+    gap: 12,
   },
   ctaButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
