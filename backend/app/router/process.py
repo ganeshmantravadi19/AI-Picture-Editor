@@ -100,7 +100,7 @@ async def upload_image(
     # Validate content type
     allowed_types = {
         "image/jpeg", "image/png", "image/webp",
-        "image/bmp", "image/tiff",
+        "image/bmp", "image/tiff", "image/heic", "image/heif",
     }
     if file.content_type and file.content_type not in allowed_types:
         raise HTTPException(

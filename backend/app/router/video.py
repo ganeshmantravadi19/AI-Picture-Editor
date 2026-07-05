@@ -21,6 +21,8 @@ from ..video.schemas import (
     FrameEffect,
     VideoPipelineRequest,
     VideoPipelineResponse,
+    VideoFromImagesJsonRequest,
+    ImagePayload,
 )
 
 logger = logging.getLogger(__name__)
@@ -148,47 +150,23 @@ async def process_video(
 @router.post(
     "/generate-from-images",
     response_model=VideoPipelineResponse,
-    summary="Generate a video from images with AI effects",
+    summary="Generate a video from base64-encoded images with AI effects",
 )
 async def generate_video_from_images(
-    files: List[UploadFile] = File(
-        ...,
-        description="List of image files to compose into a video (2-100 images).",
-    ),
-    effects_json: str = Form(
-        ...,
-        description="JSON array of FrameEffect objects.",
-    ),
-    fps: int = Form(24, ge=1, le=120),
-    transition_frames: int = Form(15, ge=0, le=60),
+    body: VideoFromImagesJsonRequest,
 ) -> VideoPipelineResponse:
     """
-    Upload multiple images and generate a video with cross-fade transitions
-    and AI effects applied to each frame.
+    Accepts a JSON body with base64-encoded images and generates a video
+    with cross-fade transitions and AI effects applied to each frame.
+    Supports HEIC/HEIF, JPEG, PNG, WebP, and other Pillow-compatible formats.
     """
-    if len(files) < 2:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=ErrorResponse(
-                error_code="too_few_images",
-                message="At least 2 images are required to generate a video.",
-            ).model_dump(),
-        )
+    import base64
 
-    if len(files) > 100:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=ErrorResponse(
-                error_code="too_many_images",
-                message="Maximum 100 images allowed.",
-            ).model_dump(),
-        )
-
-    # Read all images
+    # Decode base64 images
     image_bytes_list: List[bytes] = []
-    for f in files:
+    for img in body.images:
         try:
-            data = await f.read()
+            data = base64.b64decode(img.data)
             if len(data) == 0:
                 continue
             image_bytes_list.append(data)
@@ -196,33 +174,31 @@ async def generate_video_from_images(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=ErrorResponse(
-                    error_code="read_failed",
-                    message=f"Failed to read {f.filename}: {exc}",
+                    error_code="invalid_base64",
+                    message=f"Failed to decode image: {exc}",
                 ).model_dump(),
             )
 
-    # Parse effects
-    try:
-        effects_data: List[Dict[str, Any]] = json.loads(effects_json)
-        effects = [FrameEffect(**e) for e in effects_data]
-    except (json.JSONDecodeError, Exception) as exc:
+    if len(image_bytes_list) < 2:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=ErrorResponse(
-                error_code="invalid_effects_json",
-                message=str(exc),
+                error_code="too_few_images",
+                message="At least 2 valid images are required.",
             ).model_dump(),
         )
 
+    effects = body.effects
+
     request = VideoPipelineRequest(
         effects=effects,
-        fps=fps,
+        fps=body.fps,
     )
 
     engine = _get_video_engine()
     try:
         response = engine.generate_video_from_images(
-            image_bytes_list, request, transition_frames,
+            image_bytes_list, request, body.transition_frames,
         )
     except Exception as exc:
         logger.exception("Video generation error")

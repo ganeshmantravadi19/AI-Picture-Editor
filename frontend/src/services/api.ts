@@ -320,6 +320,7 @@ class ApiClient {
 
   // ------------------------------------------------------------------
   // Generate video from images with effects
+  // Sends images as base64 JSON (avoids React Native multipart issues)
   // ------------------------------------------------------------------
 
   async generateVideoFromImages(
@@ -329,19 +330,26 @@ class ApiClient {
     transitionFrames: number = 15,
     abortSignal?: AbortSignal,
   ): Promise<VideoPipelineResponse> {
-    const formData = new FormData();
-
+    // Read each image as base64
+    const images: { data: string; mime_type: string }[] = [];
     for (const img of imageUris) {
-      await this._appendImage(formData, 'files', img.uri, img.fileName || 'frame.jpg', img.mimeType || 'image/jpeg');
+      const b64 = await FileSystem.readAsStringAsync(img.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      images.push({ data: b64, mime_type: img.mimeType || 'image/jpeg' });
     }
 
-    formData.append('effects_json', JSON.stringify(effects));
-    formData.append('fps', String(fps));
-    formData.append('transition_frames', String(transitionFrames));
+    const body = JSON.stringify({
+      images,
+      effects,
+      fps,
+      transition_frames: transitionFrames,
+    });
 
     const response = await this.fetch('/api/v1/video/generate-from-images', {
       method: 'POST',
-      body: formData,
+      headers: { 'Content-Type': 'application/json' },
+      body,
       signal: abortSignal,
     }, 300000); // 5 min timeout for video
 

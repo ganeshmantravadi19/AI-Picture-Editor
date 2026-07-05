@@ -114,3 +114,21 @@ class VideoPipelineResponse(BaseModel):
         default=None,
         description="Error message if status is FAILED.",
     )
+
+
+class ImagePayload(BaseModel):
+    """A single base64-encoded image for video generation."""
+
+    data: str = Field(..., description="Base64-encoded image bytes.")
+    mime_type: str = Field(default="image/jpeg", description="MIME type of the image.")
+
+
+class VideoFromImagesJsonRequest(BaseModel):
+    """JSON request to generate a video from base64-encoded images."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    images: List[ImagePayload] = Field(..., min_length=2, max_length=100)
+    effects: List[FrameEffect] = Field(default_factory=list)
+    fps: int = Field(default=24, ge=1, le=120)
+    transition_frames: int = Field(default=15, ge=0, le=60)
