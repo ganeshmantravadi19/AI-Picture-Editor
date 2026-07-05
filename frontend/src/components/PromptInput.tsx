@@ -1,8 +1,5 @@
 /**
- * Prompt Input Component
- *
- * Text input for the user to describe desired edits in natural language.
- * Includes preset suggestion chips for quick selection.
+ * Prompt Input — natural-language edit description with preset chips.
  */
 
 import React, { useState, useCallback } from 'react';
@@ -17,6 +14,8 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+
 import { useTheme } from '../theme/ThemeContext';
 
 interface PromptInputProps {
@@ -41,11 +40,13 @@ export const PromptInput: React.FC<PromptInputProps> = ({
   const handleSubmit = useCallback(() => {
     const trimmed = customPrompt.trim();
     if (!trimmed) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     onSubmit(trimmed);
   }, [customPrompt, onSubmit]);
 
   const handlePreset = useCallback(
     (prompt: string) => {
+      Haptics.selectionAsync();
       onSubmit(prompt);
     },
     [onSubmit],
@@ -54,11 +55,14 @@ export const PromptInput: React.FC<PromptInputProps> = ({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.container, { backgroundColor: colors.surface, borderTopColor: colors.border }]}
+      style={[
+        styles.container,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
     >
       <Text style={[styles.title, { color: colors.text }]}>Describe Your Edit</Text>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-        Tell the AI how you want your image transformed
+        Tell Latitude how the image should look
       </Text>
 
       <ScrollView
@@ -70,43 +74,57 @@ export const PromptInput: React.FC<PromptInputProps> = ({
         {PRESET_PROMPTS.map((preset, idx) => (
           <TouchableOpacity
             key={idx}
-            style={[styles.chip, { backgroundColor: colors.primaryLight, borderColor: colors.primary }]}
+            style={[
+              styles.chip,
+              {
+                backgroundColor: colors.primaryLight,
+                borderColor: colors.primary,
+              },
+            ]}
             onPress={() => handlePreset(preset.prompt)}
             disabled={disabled}
             activeOpacity={0.7}
           >
-            <Text style={[styles.chipText, { color: colors.primary }]}>{preset.label}</Text>
+            <Text style={[styles.chipText, { color: colors.primary }]}>
+              {preset.label}
+            </Text>
           </TouchableOpacity>
         ))}
       </ScrollView>
 
-      <View style={styles.inputRow}>
-        <TextInput
-          style={[styles.input, { backgroundColor: colors.surfaceAlt, color: colors.text, borderColor: colors.border }]}
-          placeholder="e.g., Make it look like a vintage film photo..."
-          placeholderTextColor={colors.textSecondary}
-          value={customPrompt}
-          onChangeText={setCustomPrompt}
-          multiline
-          maxLength={500}
-          editable={!disabled}
-          returnKeyType="default"
-        />
-      </View>
+      <TextInput
+        style={[
+          styles.input,
+          {
+            backgroundColor: colors.surfaceAlt,
+            borderColor: colors.border,
+            color: colors.text,
+            borderRadius: br.md,
+          },
+        ]}
+        placeholder="e.g., Warm vintage film with soft contrast..."
+        placeholderTextColor={colors.textSecondary}
+        value={customPrompt}
+        onChangeText={setCustomPrompt}
+        multiline
+        maxLength={500}
+        editable={!disabled}
+        returnKeyType="default"
+      />
 
       <TouchableOpacity
         style={[
           styles.submitButton,
           { backgroundColor: colors.primary, borderRadius: br.md },
-          (!customPrompt.trim() || disabled) && { opacity: 0.5 },
+          (!customPrompt.trim() || disabled) && styles.submitButtonDisabled,
         ]}
         onPress={handleSubmit}
         disabled={!customPrompt.trim() || disabled}
-        activeOpacity={0.85}
+        activeOpacity={0.7}
       >
-        <Ionicons name="sparkles" size={18} color={colors.textInverse} />
+        <Ionicons name="sparkles-outline" size={20} color={colors.textInverse} />
         <Text style={[styles.submitButtonText, { color: colors.textInverse }]}>
-          Apply AI Filter
+          Apply Edit
         </Text>
       </TouchableOpacity>
     </KeyboardAvoidingView>
@@ -116,17 +134,20 @@ export const PromptInput: React.FC<PromptInputProps> = ({
 const styles = StyleSheet.create({
   container: {
     padding: 16,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     borderTopWidth: 1,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
   },
-  title: { fontSize: 17, fontWeight: '700', marginBottom: 4 },
-  subtitle: { fontSize: 13, marginBottom: 16 },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 0.3,
+    marginBottom: 4,
+  },
+  subtitle: {
+    fontSize: 13,
+    marginBottom: 16,
+  },
   chipsScroll: { marginBottom: 12 },
   chipsContainer: { flexDirection: 'row', gap: 8, paddingRight: 16 },
   chip: {
@@ -136,14 +157,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   chipText: { fontSize: 13, fontWeight: '600' },
-  inputRow: { marginBottom: 12 },
   input: {
-    borderRadius: 12,
     padding: 14,
     fontSize: 15,
     minHeight: 60,
     textAlignVertical: 'top',
     borderWidth: 1,
+    marginBottom: 12,
   },
   submitButton: {
     flexDirection: 'row',
@@ -151,11 +171,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 14,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
   },
-  submitButtonText: { fontSize: 15, fontWeight: '600' },
+  submitButtonDisabled: { opacity: 0.4 },
+  submitButtonText: { fontSize: 16, fontWeight: '600' },
 });

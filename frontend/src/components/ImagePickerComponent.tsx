@@ -17,6 +17,7 @@ import {
 import * as ExpoImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 
 import { SelectedImage } from '../types';
 import { apiClient } from '../services/api';
@@ -39,6 +40,7 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
   // ------------------------------------------------------------------
 
   const pickFromGallery = useCallback(async () => {
+    Haptics.selectionAsync();
     // Request permission
     const permission = await ExpoImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -120,6 +122,7 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
   // ------------------------------------------------------------------
 
   const takePhoto = useCallback(async () => {
+    Haptics.selectionAsync();
     const permission = await ExpoImagePicker.requestCameraPermissionsAsync();
     if (!permission.granted) {
       Alert.alert(
@@ -199,41 +202,55 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
   // ------------------------------------------------------------------
 
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: br.lg }]}>
-      <Text style={[styles.title, { color: colors.text }]}>Select an Image</Text>
+    <View style={styles.container}>
+      <Text style={[styles.title, { color: colors.text }]}>New Edit</Text>
       <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-        Choose a photo to transform
+        Start from your library or the camera
       </Text>
 
       <View style={styles.buttonRow}>
         <TouchableOpacity
-          style={[styles.pickButton, { backgroundColor: colors.primary, borderRadius: br.md }]}
+          style={[
+            styles.button,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: br.lg,
+            },
+          ]}
           onPress={pickFromGallery}
           disabled={disabled || isLoading}
-          activeOpacity={0.85}
-        >
-          {isLoading ? (
-            <ActivityIndicator color={colors.textInverse} size="small" />
-          ) : (
-            <>
-              <Ionicons name="images-outline" size={22} color={colors.textInverse} />
-              <Text style={[styles.buttonLabel, { color: colors.textInverse }]}>Gallery</Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.pickButton, styles.cameraBtn, { borderColor: colors.primary, borderRadius: br.md }]}
-          onPress={takePhoto}
-          disabled={disabled || isLoading}
-          activeOpacity={0.85}
+          activeOpacity={0.7}
         >
           {isLoading ? (
             <ActivityIndicator color={colors.primary} size="small" />
           ) : (
             <>
-              <Ionicons name="camera-outline" size={22} color={colors.primary} />
-              <Text style={[styles.buttonLabel, { color: colors.primary }]}>Camera</Text>
+              <Ionicons name="images-outline" size={28} color={colors.primary} />
+              <Text style={[styles.buttonText, { color: colors.text }]}>Library</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={[
+            styles.button,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: br.lg,
+            },
+          ]}
+          onPress={takePhoto}
+          disabled={disabled || isLoading}
+          activeOpacity={0.7}
+        >
+          {isLoading ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <>
+              <Ionicons name="camera-outline" size={28} color={colors.primary} />
+              <Text style={[styles.buttonText, { color: colors.text }]}>Camera</Text>
             </>
           )}
         </TouchableOpacity>
@@ -242,16 +259,42 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
   );
 };
 
-// ---------------------------------------------------------------------------
-// Styles
-// ---------------------------------------------------------------------------
-
 const styles = StyleSheet.create({
-  card: { padding: 20, borderWidth: 1, width: '100%' },
-  title: { fontSize: 16, fontWeight: '700', textAlign: 'center', marginBottom: 4 },
-  subtitle: { fontSize: 13, textAlign: 'center', marginBottom: 20 },
-  buttonRow: { flexDirection: 'row', gap: 12 },
-  pickButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14 },
-  cameraBtn: { backgroundColor: 'transparent', borderWidth: 1.5 },
-  buttonLabel: { fontSize: 15, fontWeight: '600' },
+  container: {
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    width: '100%',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  subtitle: {
+    fontSize: 14,
+    marginBottom: 24,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    gap: 16,
+    width: '100%',
+  },
+  button: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+  },
+  buttonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 8,
+  },
 });
