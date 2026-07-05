@@ -1,25 +1,10 @@
 /**
- * Editor Screen
- *
- * Primary screen of the AI Picture Editor.
- * Orchestrates the complete user flow: pick image → describe edit →
- * upload & process → view result.
- *
- * The state machine (AppState) ensures strict phase isolation.
- * AbortController provides safe cleanup on unmount.
+ * Editor Screen — pick image -> describe edit -> process -> result.
+ * Also serves read-only replays of history entries via route params.
+ * The 4-phase state machine lives in useAppState; this screen renders it.
  */
 
-/**
- * Editor Screen — core edit flow.
- *
- * Route params (optional):
- *   replayEntry: { id, beforeUri, afterFileName, prompt, operationsApplied, processingTimeMs }
- *
- * Normal flow: pick image → describe edit → upload & process → view result.
- * Replay mode:   directly shows result (read-only, data from history store).
- */
-
-import React, { useCallback, useRef, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -29,26 +14,26 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppState, SelectedImage, ErrorResponse } from '../types';
 import { useAppState } from '../hooks/useAppState';
 import { apiClient, ApiError } from '../services/api';
-import { saveEntry, getHistoryImageUri } from '../services/historyStore';
+import { historyStore } from '../services/historyStore';
 import { useTheme } from '../theme/ThemeContext';
+import type { RootStackParamList } from '../navigation/types';
 import { ImagePickerComponent } from '../components/ImagePickerComponent';
 import { PromptInput } from '../components/PromptInput';
 import { ProcessingOverlay } from '../components/ProcessingOverlay';
 import { ResultView } from '../components/ResultView';
 import { ErrorView } from '../components/ErrorView';
 
-export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
-  navigation,
-  route,
-}) => {
-  const { colors } = useTheme();
-  const replayEntry = route.params?.replayEntry;
+type Props = NativeStackScreenProps<RootStackParamList, 'Editor'>;
 
+export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
+  const replayEntry = route.params?.replayEntry;
+  const { colors, borderRadius: br } = useTheme();
   const {
     state,
     selectedImage,
@@ -56,30 +41,10 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
     processingTimeMs,
     operationsApplied,
     error,
-    isLoading,
     dispatch,
   } = useAppState();
 
   const abortRef = useRef<AbortController | null>(null);
-  const [replayAfterBase64, setReplayAfterBase64] = useState<string | null>(null);
-
-  // Load replay after-image on mount if in replay mode
-  useEffect(() => {
-    if (replayEntry?.afterFileName) {
-      (async () => {
-        try {
-          const { readAsStringAsync } = require('expo-file-system');
-          const b64 = await readAsStringAsync(
-            getHistoryImageUri(replayEntry.afterFileName),
-            { encoding: require('expo-file-system').EncodingType.Base64 },
-          );
-          setReplayAfterBase64(b64);
-        } catch {
-          // fallback: show before-only
-        }
-      })();
-    }
-  }, [replayEntry]);
 
   useEffect(() => {
     return () => {
@@ -91,26 +56,17 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
     };
   }, []);
 
-  // ------------------------------------------------------------------
-  // Image selected
-  // ------------------------------------------------------------------
-
   const handleImageSelected = useCallback(
     (image: SelectedImage) => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       dispatch({ type: 'SELECT_IMAGE', payload: image });
     },
     [dispatch],
   );
 
-  // ------------------------------------------------------------------
-  // Prompt submitted
-  // ------------------------------------------------------------------
-
   const handlePromptSubmit = useCallback(
     async (prompt: string) => {
       if (!selectedImage) return;
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+
       dispatch({ type: 'START_PROCESSING' });
 
       const abortController = new AbortController();
@@ -127,26 +83,23 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
 
         if (!abortController.signal.aborted) {
           dispatch({ type: 'PROCESSING_SUCCESS', payload: response });
-
-          // Save to history (fire-and-forget)
-          const entryId = response.request_id;
-          saveEntry(
-            {
-              id: entryId,
+          // Fire-and-forget: history must never block the result render.
+          historyStore
+            .saveEntry({
               prompt,
-              timestamp: new Date().toISOString(),
               processingTimeMs: response.processing_time_ms,
-              operationsApplied: response.operations_applied || [],
-            },
-            selectedImage.uri,
-            response.image_base64,
-          );
+              operationsApplied: response.operations_applied,
+              beforeUri: selectedImage.uri,
+              afterBase64: response.image_base64,
+            })
+            .catch((e) => console.warn('history save failed', e));
         }
       } catch (err: any) {
         if (abortController.signal.aborted) {
           dispatch({ type: 'CANCEL_PROCESSING' });
           return;
         }
+
         let errorResponse: ErrorResponse;
         if (err instanceof ApiError) {
           errorResponse = err.errorResponse;
@@ -156,10 +109,13 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
         } else {
           errorResponse = {
             error_code: 'network_error',
-            message: err?.message || 'Could not connect to the server.',
+            message:
+              err?.message ||
+              'Could not connect to the server. Please check your connection and try again.',
             timestamp: new Date().toISOString(),
           };
         }
+
         dispatch({ type: 'PROCESSING_ERROR', payload: errorResponse });
       } finally {
         abortRef.current = null;
@@ -168,108 +124,70 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
     [selectedImage, dispatch],
   );
 
-  // ------------------------------------------------------------------
-  // Retry / reset
-  // ------------------------------------------------------------------
-
   const handleRetry = useCallback(() => {
     dispatch({ type: 'RECOVER_FROM_ERROR' });
   }, [dispatch]);
 
-  const handleReset = useCallback(() => {
+  const handleDone = useCallback(() => {
     apiClient.cancelRequests();
-    dispatch({ type: 'RESET' });
-  }, [dispatch]);
-
-  const handleGoHome = useCallback(() => {
     navigation.goBack();
   }, [navigation]);
 
   // ------------------------------------------------------------------
-  // Replay mode — render result directly
+  // Read-only replay of a history entry
   // ------------------------------------------------------------------
 
   if (replayEntry) {
     return (
       <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={styles.replayHeader}>
-          <TouchableOpacity onPress={handleGoHome} activeOpacity={0.7}>
-            <Ionicons name="chevron-back" size={24} color={colors.primary} />
-          </TouchableOpacity>
-          <Text style={[styles.replayTitle, { color: colors.textSecondary }]}>
-            {replayEntry.prompt}
-          </Text>
-          <View style={{ width: 24 }} />
-        </View>
-        {replayAfterBase64 ? (
-          <ResultView
-            imageBase64={replayAfterBase64}
-            originalImageUri={replayEntry.beforeUri}
-            processingTimeMs={replayEntry.processingTimeMs}
-            operationsApplied={replayEntry.operationsApplied}
-            onReset={handleGoHome}
-            isReplay
-          />
-        ) : (
-          <View style={[styles.replayLoading, { backgroundColor: colors.background }]}>
-            <Ionicons name="image-outline" size={48} color={colors.textSecondary} />
-          </View>
-        )}
+        <BackButton onPress={handleDone} />
+        <ResultView
+          resultImageUri={replayEntry.afterPath}
+          beforeImageUri={replayEntry.beforePath}
+          processingTimeMs={replayEntry.processingTimeMs}
+          operationsApplied={replayEntry.operationsApplied}
+          onReset={handleDone}
+          resetLabel="Back to Home"
+        />
       </SafeAreaView>
     );
   }
 
   // ------------------------------------------------------------------
-  // Normal edit flow
+  // Live editing flow
   // ------------------------------------------------------------------
 
   const renderContent = () => {
     switch (state) {
       case AppState.IDLE:
         return (
-          <View style={[styles.idleWrap, { backgroundColor: colors.background }]}>
-            {/* Back button */}
-            <SafeAreaView>
-              <TouchableOpacity
-                style={styles.backButton}
-                onPress={handleGoHome}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="chevron-back" size={24} color={colors.primary} />
-                <Text style={[styles.backText, { color: colors.primary }]}>Library</Text>
-              </TouchableOpacity>
-            </SafeAreaView>
-
-            {/* Picker */}
-            <View style={styles.idleCenter}>
-              <ImagePickerComponent onImageSelected={handleImageSelected} />
-            </View>
+          <View style={styles.centeredContainer}>
+            <ImagePickerComponent onImageSelected={handleImageSelected} />
           </View>
         );
 
       case AppState.IMAGE_SELECTED:
         return (
           <View style={styles.flexContainer}>
-            <SafeAreaView>
-              <TouchableOpacity
-                style={styles.backButton}
-                onPress={handleReset}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="chevron-back" size={24} color={colors.primary} />
-                <Text style={[styles.backText, { color: colors.primary }]}>Change photo</Text>
-              </TouchableOpacity>
-            </SafeAreaView>
             <View style={styles.previewContainer}>
               <Image
                 source={{ uri: selectedImage?.uri }}
-                style={styles.previewImage}
+                style={[
+                  styles.previewImage,
+                  { backgroundColor: colors.surfaceAlt, borderRadius: br.lg },
+                ]}
                 resizeMode="contain"
               />
-              <View style={[styles.imageInfo, { backgroundColor: colors.primaryLight }]}>
-                <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-                <Text style={[styles.imageInfoText, { color: colors.primaryDark }]}>
-                  {selectedImage?.fileName} — {selectedImage?.width}×{selectedImage?.height}
+              <View
+                style={[
+                  styles.imageInfo,
+                  { backgroundColor: colors.surfaceAlt, borderRadius: br.sm },
+                ]}
+              >
+                <Ionicons name="checkmark-circle-outline" size={18} color={colors.success} />
+                <Text style={[styles.imageInfoText, { color: colors.textSecondary }]}>
+                  {selectedImage?.fileName || 'Image selected'} —{' '}
+                  {selectedImage?.width}×{selectedImage?.height}
                 </Text>
               </View>
             </View>
@@ -294,58 +212,104 @@ export const EditorScreen: React.FC<{ navigation: any; route: any }> = ({
       case AppState.RENDERING_RESULT:
         return (
           <ResultView
-            imageBase64={resultImageBase64 || ''}
+            resultImageUri={`data:image/jpeg;base64,${resultImageBase64 || ''}`}
+            beforeImageUri={selectedImage?.uri}
             processingTimeMs={processingTimeMs || 0}
             operationsApplied={operationsApplied || []}
-            onReset={handleReset}
+            onReset={handleDone}
+            resetLabel="Done"
           />
         );
 
       case AppState.CRITICAL_EXCEPTION_RECOVERY:
         return error ? (
-          <ErrorView error={error} onRetry={handleRetry} onReset={handleReset} />
+          <ErrorView error={error} onRetry={handleRetry} onReset={handleDone} />
         ) : (
-          <View style={[styles.idleWrap, { backgroundColor: colors.background }]}>
+          <View style={styles.centeredContainer}>
             <ImagePickerComponent onImageSelected={handleImageSelected} />
           </View>
         );
 
       default:
         return (
-          <View style={[styles.idleWrap, { backgroundColor: colors.background }]}>
+          <View style={styles.centeredContainer}>
             <ImagePickerComponent onImageSelected={handleImageSelected} />
           </View>
         );
     }
   };
 
-  return <View style={styles.container}>{renderContent()}</View>;
+  const showBack =
+    state === AppState.IDLE || state === AppState.IMAGE_SELECTED;
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
+      {showBack && <BackButton onPress={handleDone} />}
+      {/* Keyed on `state` so each phase change remounts with a cross-fade. */}
+      <Animated.View
+        key={state}
+        entering={FadeIn.duration(220)}
+        style={styles.container}
+      >
+        {renderContent()}
+      </Animated.View>
+    </SafeAreaView>
+  );
 };
 
 // ---------------------------------------------------------------------------
-// Styles
+// Back chevron (headers are hidden on the stack)
 // ---------------------------------------------------------------------------
 
+const BackButton: React.FC<{ onPress: () => void }> = ({ onPress }) => {
+  const { colors } = useTheme();
+  return (
+    <TouchableOpacity
+      style={styles.backButton}
+      onPress={onPress}
+      activeOpacity={0.7}
+      hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+    >
+      <Ionicons name="chevron-back-outline" size={26} color={colors.text} />
+    </TouchableOpacity>
+  );
+};
+
 const styles = StyleSheet.create({
-  container: { flex: 1 },
   safeArea: { flex: 1 },
-
-  // IDLE / picker view
-  idleWrap: { flex: 1 },
-  idleCenter: { flex: 1, justifyContent: 'center', paddingHorizontal: 24 },
-  backButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 16, paddingVertical: 12 },
-  backText: { fontSize: 15, fontWeight: '500' },
-
-  // Image selected
+  container: { flex: 1 },
   flexContainer: { flex: 1 },
-  previewContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16 },
-  previewImage: { width: '100%', height: '75%', borderRadius: 12 },
-  imageInfo: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingVertical: 6, paddingHorizontal: 12, borderRadius: 8 },
-  imageInfoText: { fontSize: 12, fontWeight: '500' },
+  centeredContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    alignSelf: 'flex-start',
+  },
+  previewContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
+  previewImage: {
+    width: '100%',
+    height: '80%',
+  },
+  imageInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  imageInfoText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
   blurredBackground: { opacity: 0.6 },
-
-  // Replay mode
-  replayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  replayTitle: { fontSize: 14, fontWeight: '500', flex: 1, textAlign: 'center', paddingHorizontal: 12 },
-  replayLoading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 });
