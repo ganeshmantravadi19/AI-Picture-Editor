@@ -11,7 +11,7 @@
  * must never block the edit flow.
  */
 
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export interface HistoryEntry {
   id: string;
