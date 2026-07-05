@@ -1,4 +1,4 @@
-﻿{
+{
   "expo": {
     "name": "Latitude",
     "slug": "latitude",
@@ -47,7 +47,8 @@
           "cameraPermission": "Allow Latitude to access your camera."
         }
       ],
-      "expo-file-system"
+      "expo-file-system",
+      "expo-font"
     ],
     "extra": {}
   }
