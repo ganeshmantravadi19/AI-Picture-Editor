@@ -78,18 +78,11 @@ class ApiClient {
     mimeType: string,
   ): Promise<ImageUploadResponse> {
     const formData = new FormData();
-    formData.append('file', {
-      uri: imageUri,
-      name: fileName || 'photo.jpg',
-      type: mimeType || 'image/jpeg',
-    } as any);
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
 
     const response = await this.fetch('/api/v1/upload', {
       method: 'POST',
       body: formData,
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
     });
 
     if (!response.ok) {
@@ -145,11 +138,7 @@ class ApiClient {
     pipelineJson: string,
   ): Promise<PipelineResponse> {
     const formData = new FormData();
-    formData.append('file', {
-      uri: imageUri,
-      name: fileName || 'photo.jpg',
-      type: mimeType || 'image/jpeg',
-    } as any);
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
     formData.append('pipeline_json', pipelineJson);
 
     const response = await this.fetch('/api/v1/process-upload', {
@@ -197,6 +186,43 @@ class ApiClient {
   }
 
   // ------------------------------------------------------------------
+  // Helper: append image to FormData in a cross-platform way.
+  // On web, we must fetch the blob first (native FormData doesn't
+  // understand {uri,name,type}). On RN/Expo, that object works directly.
+  // ------------------------------------------------------------------
+
+  private async _appendImage(
+    formData: FormData,
+    fieldName: string,
+    imageUri: string,
+    fileName: string,
+    mimeType: string,
+  ): Promise<void> {
+    // On web: native FormData needs a Blob/File, not {uri,name,type}
+    if (Platform.OS === 'web') {
+      try {
+        const response = await fetch(imageUri);
+        const blob = await response.blob();
+        formData.append(fieldName, blob, fileName || 'photo.jpg');
+      } catch {
+        // Absolute fallback
+        formData.append(fieldName, {
+          uri: imageUri,
+          name: fileName || 'photo.jpg',
+          type: mimeType || 'image/jpeg',
+        } as any);
+      }
+    } else {
+      // React Native / Expo — canonical {uri, name, type} format
+      formData.append(fieldName, {
+        uri: imageUri,
+        name: fileName || 'photo.jpg',
+        type: mimeType || 'image/jpeg',
+      } as any);
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Full NL → process pipeline (single request)
   // ------------------------------------------------------------------
 
@@ -208,11 +234,7 @@ class ApiClient {
     abortSignal?: AbortSignal,
   ): Promise<PipelineResponse> {
     const formData = new FormData();
-    formData.append('file', {
-      uri: imageUri,
-      name: fileName || 'photo.jpg',
-      type: mimeType || 'image/jpeg',
-    } as any);
+    await this._appendImage(formData, 'file', imageUri, fileName, mimeType);
     formData.append('prompt', prompt);
 
     const response = await this.fetch('/api/v1/nlp-process', {
