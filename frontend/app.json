@@ -1,4 +1,4 @@
-{
+﻿{
   "expo": {
     "name": "Latitude",
     "slug": "latitude",
@@ -16,9 +16,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.latitude.app",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Allow AI Picture Editor to access your photo library to edit images.",
-        "NSCameraUsageDescription": "Allow AI Picture Editor to use your camera to take photos for editing.",
-        "NSPhotoLibraryAddUsageDescription": "Allow AI Picture Editor to save edited images to your photo library."
+        "NSPhotoLibraryUsageDescription": "Allow Latitude to access your photo library to edit images.",
+        "NSCameraUsageDescription": "Allow Latitude to use your camera to take photos for editing.",
+        "NSPhotoLibraryAddUsageDescription": "Allow Latitude to save edited images to your photo library."
       }
     },
     "android": {
@@ -43,8 +43,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow AI Picture Editor to access your photos.",
-          "cameraPermission": "Allow AI Picture Editor to access your camera."
+          "photosPermission": "Allow Latitude to access your photos.",
+          "cameraPermission": "Allow Latitude to access your camera."
         }
       ],
       "expo-file-system"

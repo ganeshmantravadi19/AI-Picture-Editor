@@ -22,9 +22,6 @@ import { SelectedImage } from '../types';
 import { apiClient } from '../services/api';
 import { useTheme } from '../theme/ThemeContext';
 
-import { SelectedImage } from '../types';
-import { apiClient } from '../services/api';
-
 interface ImagePickerComponentProps {
   onImageSelected: (image: SelectedImage) => void;
   disabled?: boolean;
@@ -257,33 +254,4 @@ const styles = StyleSheet.create({
   pickButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14 },
   cameraBtn: { backgroundColor: 'transparent', borderWidth: 1.5 },
   buttonLabel: { fontSize: 15, fontWeight: '600' },
-});
-    gap: 16,
-  },
-  button: {
-    flex: 1,
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 32,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-  },
-  galleryButton: {
-    backgroundColor: '#4361ee',
-  },
-  cameraButton: {
-    backgroundColor: '#3a0ca3',
-  },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    marginTop: 8,
-  },
 });
