@@ -11,9 +11,12 @@ import * as ExpoImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+
 import { useTheme } from '../theme/ThemeContext';
 import { apiClient, ApiError } from '../services/api';
 import type { FrameEffect, VideoPipelineResponse } from '../types';
+import type { RootStackParamList } from '../navigation/types';
 
 const EFFECT_PRESETS: { label: string; effects: FrameEffect[] }[] = [
   { label: 'Vintage Film', effects: [{ operation: 'vintage_tone', params: { warmth: 15, saturation: 0.7 }, start_frame: 0, end_frame: 99999 }] },
@@ -22,8 +25,10 @@ const EFFECT_PRESETS: { label: string; effects: FrameEffect[] }[] = [
   { label: 'None', effects: [] },
 ];
 
-export const VideoCreator: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { colors, br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
+type Props = NativeStackScreenProps<RootStackParamList, 'VideoCreator'>;
+
+export const VideoCreator: React.FC<Props> = ({ navigation }) => {
+  const { colors, borderRadius: br } = useTheme();
   const [images, setImages] = useState<{ uri: string; fileName: string; mimeType: string }[]>([]);
   const [selectedEffect, setSelectedEffect] = useState(EFFECT_PRESETS[0]);
   const [fps, setFps] = useState(10);
@@ -79,7 +84,7 @@ export const VideoCreator: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     <ScrollView contentContainerStyle={[styles.container, { backgroundColor: colors.background }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={onClose}><Ionicons name="close" size={24} color={colors.text} /></TouchableOpacity>
+        <TouchableOpacity onPress={() => navigation.goBack()}><Ionicons name="close" size={24} color={colors.text} /></TouchableOpacity>
         <Text style={[styles.title, { color: colors.text }]}>Create Video</Text>
         <View style={{ width: 24 }} />
       </View>
