@@ -32,7 +32,7 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
   onImageSelected,
   disabled = false,
 }) => {
-  const { colors, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
+  const { colors, borderRadius: br } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
 
   // ------------------------------------------------------------------
@@ -55,7 +55,7 @@ export const ImagePickerComponent: React.FC<ImagePickerComponentProps> = ({
     try {
       const config = apiClient.getConfig();
       const result = await ExpoImagePicker.launchImageLibraryAsync({
-        mediaTypes: ExpoImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         allowsEditing: false,
         quality: config.uploadQuality / 100,
         exif: false,

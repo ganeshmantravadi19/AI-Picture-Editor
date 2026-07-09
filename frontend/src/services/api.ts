@@ -52,7 +52,10 @@ const DEFAULT_CONFIG: ApiConfig = {
 
 class ApiClient {
   private config: ApiConfig;
-  private abortController: AbortController | null = null;
+  // Tracks every in-flight request's own controller so concurrent requests
+  // (e.g. parallel enhance/video calls) don't clobber each other's ability
+  // to be cancelled. cancelRequests() aborts all of them.
+  private activeControllers: Set<AbortController> = new Set();
 
   constructor(config: Partial<ApiConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -415,10 +418,10 @@ class ApiClient {
   // ------------------------------------------------------------------
 
   cancelRequests(): void {
-    if (this.abortController) {
-      this.abortController.abort();
-      this.abortController = null;
+    for (const controller of this.activeControllers) {
+      controller.abort();
     }
+    this.activeControllers.clear();
   }
 
   // ------------------------------------------------------------------
@@ -432,7 +435,7 @@ class ApiClient {
   ): Promise<Response> {
     const url = `${this.config.baseUrl}${path}`;
     const abortController = new AbortController();
-    this.abortController = abortController;
+    this.activeControllers.add(abortController);
 
     const timeoutId = setTimeout(() => {
       abortController.abort();
@@ -446,9 +449,7 @@ class ApiClient {
       return response;
     } finally {
       clearTimeout(timeoutId);
-      if (this.abortController === abortController) {
-        this.abortController = null;
-      }
+      this.activeControllers.delete(abortController);
     }
   }
 }

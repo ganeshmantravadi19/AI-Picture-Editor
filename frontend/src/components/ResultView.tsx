@@ -63,7 +63,7 @@ export const ResultView: React.FC<ResultViewProps> = ({
   onReset,
   resetLabel = 'Edit Another Image',
 }) => {
-  const { colors, spacing: sp = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, xxl: 48 }, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
+  const { colors, spacing: sp, borderRadius: br } = useTheme();
   const [comparisonMode, setComparisonMode] = useState<'slider' | 'zoom'>(
     beforeImageUri ? 'slider' : 'zoom',
   );

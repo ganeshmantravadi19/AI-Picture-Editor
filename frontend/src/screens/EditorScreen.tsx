@@ -34,7 +34,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Editor'>;
 
 export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
   const replayEntry = route.params?.replayEntry;
-  const { colors, borderRadius: br = { sm: 8, md: 12, lg: 16, xl: 24, full: 9999 } } = useTheme();
+  const { colors, borderRadius: br } = useTheme();
   const {
     state,
     selectedImage,
@@ -77,7 +77,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
         );
         if (!abortController.signal.aborted) {
           dispatch({ type: 'PROCESSING_SUCCESS', payload: response });
-          historyStore.saveEntry({ prompt, processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied, beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
+          historyStore.saveEntry({ prompt, processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied || [], beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
         }
       } catch (err: any) {
         if (abortController.signal.aborted) {
@@ -121,7 +121,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
       );
       if (!abortController.signal.aborted) {
         dispatch({ type: 'PROCESSING_SUCCESS', payload: response });
-        historyStore.saveEntry({ prompt: 'Auto Enhance', processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied, beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
+        historyStore.saveEntry({ prompt: 'Auto Enhance', processingTimeMs: response.processing_time_ms, operationsApplied: response.operations_applied || [], beforeUri: selectedImage.uri, afterBase64: response.image_base64 }).catch(() => {});
       }
     } catch (err: any) {
       if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
@@ -135,7 +135,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
     const abortController = new AbortController(); abortRef.current = abortController;
     try {
       const r = await apiClient.aiDescribe(selectedImage.uri, selectedImage.fileName || 'photo.jpg', selectedImage.mimeType, abortController.signal);
-      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: 'AI Describe', processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied, beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
+      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: 'AI Describe', processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied || [], beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
     } catch (err: any) {
       if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
       dispatch({ type: 'PROCESSING_ERROR', payload: { error_code: 'ai_describe_failed', message: err?.message || 'Failed', timestamp: new Date().toISOString() } });
@@ -148,7 +148,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
     const abortController = new AbortController(); abortRef.current = abortController;
     try {
       const r = await apiClient.styleTransfer(selectedImage.uri, selectedImage.fileName || 'photo.jpg', selectedImage.mimeType, style, abortController.signal);
-      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: `Style: ${style}`, processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied, beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
+      if (!abortController.signal.aborted) { dispatch({ type: 'PROCESSING_SUCCESS', payload: r }); historyStore.saveEntry({ prompt: `Style: ${style}`, processingTimeMs: r.processing_time_ms, operationsApplied: r.operations_applied || [], beforeUri: selectedImage.uri, afterBase64: r.image_base64 }).catch(() => {}); }
     } catch (err: any) {
       if (abortController.signal.aborted) { dispatch({ type: 'CANCEL_PROCESSING' }); return; }
       dispatch({ type: 'PROCESSING_ERROR', payload: { error_code: 'style_transfer_failed', message: err?.message || 'Failed', timestamp: new Date().toISOString() } });
@@ -229,7 +229,7 @@ export const EditorScreen: React.FC<Props> = ({ navigation, route }) => {
               onPress={handleAutoEnhance}
               activeOpacity={0.85}
             >
-              <Ionicons name="flash" size={18} color={colors.primary} />
+              <Ionicons name="flash-outline" size={18} color={colors.primary} />
               <Text style={[styles.autoBtnText, { color: colors.primary }]}>Auto Enhance — AI decides best edit</Text>
             </TouchableOpacity>
 
