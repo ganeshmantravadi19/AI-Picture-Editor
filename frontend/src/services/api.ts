@@ -4,6 +4,7 @@
  */
 
 import * as FileSystem from 'expo-file-system/legacy';
+import * as ImageManipulator from 'expo-image-manipulator';
 import {
   ApiConfig,
   ImageUploadResponse,
@@ -320,7 +321,6 @@ class ApiClient {
 
   // ------------------------------------------------------------------
   // Generate video from images with effects
-  // Sends images as base64 JSON (avoids React Native multipart issues)
   // ------------------------------------------------------------------
 
   async generateVideoFromImages(
@@ -330,26 +330,24 @@ class ApiClient {
     transitionFrames: number = 15,
     abortSignal?: AbortSignal,
   ): Promise<VideoPipelineResponse> {
-    // Read each image as base64
-    const images: { data: string; mime_type: string }[] = [];
+    const formData = new FormData();
+
     for (const img of imageUris) {
-      const b64 = await FileSystem.readAsStringAsync(img.uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      images.push({ data: b64, mime_type: img.mimeType || 'image/jpeg' });
+      // Convert HEIC/any format to JPEG for reliable multipart upload
+      const isHeic = img.mimeType?.includes('heic') || img.mimeType?.includes('heif');
+      const uploadUri = isHeic
+        ? (await ImageManipulator.manipulateAsync(img.uri, [], { format: ImageManipulator.SaveFormat.JPEG, compress: 0.85 })).uri
+        : img.uri;
+      await this._appendImage(formData, 'files', uploadUri, img.fileName?.replace(/\.heic$/i, '.jpg') || 'frame.jpg', 'image/jpeg');
     }
 
-    const body = JSON.stringify({
-      images,
-      effects,
-      fps,
-      transition_frames: transitionFrames,
-    });
+    formData.append('effects_json', JSON.stringify(effects));
+    formData.append('fps', String(fps));
+    formData.append('transition_frames', String(transitionFrames));
 
     const response = await this.fetch('/api/v1/video/generate-from-images', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
+      body: formData,
       signal: abortSignal,
     }, 300000); // 5 min timeout for video
 

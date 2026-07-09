@@ -84,7 +84,11 @@ class VideoPipelineResponse(BaseModel):
     status: VideoGenerationStatus = VideoGenerationStatus.COMPLETED
     video_base64: Optional[str] = Field(
         default=None,
-        description="Base64-encoded MP4 byte string of the result video.",
+        description="Base64-encoded MP4 byte string (legacy, prefer video_url).",
+    )
+    video_url: Optional[str] = Field(
+        default=None,
+        description="Relative URL to download the generated video (e.g. /api/v1/video/download/{id}).",
     )
     total_frames: int = Field(
         ..., ge=0,

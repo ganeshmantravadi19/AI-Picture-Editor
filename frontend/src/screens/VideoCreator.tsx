@@ -59,12 +59,13 @@ export const VideoCreator: React.FC<{ onClose: () => void }> = ({ onClose }) => 
     try {
       setStatusMsg('Generating video...');
       const res = await apiClient.generateVideoFromImages(images, selectedEffect.effects, fps);
-      console.log('Video response:', JSON.stringify({ status: res.status, frames: res.total_frames, duration: res.duration_seconds, hasVideo: !!res.video_base64, base64Len: res.video_base64?.length }));
-      if (res.video_base64) {
-        setStatusMsg('Video ready!');
+      console.log('Video response:', JSON.stringify({ status: res.status, frames: res.total_frames, duration: res.duration_seconds, videoUrl: res.video_url }));
+      if (res.video_url) {
+        setStatusMsg('Downloading video...');
         setResult(res);
+        setStatusMsg('Video ready!');
       } else {
-        setError('Video processed but no video data returned. Status: ' + res.status + ', Frames: ' + res.total_frames);
+        setError('Video processed but no download URL returned.');
       }
     } catch (e: any) {
       console.error('Video gen error:', e);
@@ -136,12 +137,12 @@ export const VideoCreator: React.FC<{ onClose: () => void }> = ({ onClose }) => 
       {error && <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>}
 
       {/* Result */}
-      {result?.video_base64 && (
+      {result?.video_url && (
         <View style={[styles.resultCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.resultTitle, { color: colors.text }]}>Video Ready</Text>
           <Text style={{ color: colors.textSecondary }}>{result.total_frames} frames · {(result.duration_seconds ?? 0).toFixed(1)}s · {result.processing_time_ms}ms</Text>
           <video
-            src={`data:video/mp4;base64,${result.video_base64}`}
+            src={`${apiClient.getConfig().baseUrl}${result.video_url}`}
             controls
             style={{ width: '100%', maxHeight: 240, marginTop: 8, borderRadius: 8 }}
           />

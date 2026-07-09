@@ -298,22 +298,19 @@ class VideoEngine:
             output_bytes = f.read()
         self._cleanup_temp([temp_output])
 
-        import base64
-        b64_str = base64.b64encode(output_bytes).decode("ascii")
-
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
         return VideoPipelineResponse(
             request_id=request.request_id,
             status=VideoGenerationStatus.COMPLETED,
-            video_base64=b64_str,
+            video_base64=None,  # served via URL instead
             total_frames=total_frames,
             duration_seconds=total_frames / float(request.fps),
             processing_time_ms=round(elapsed_ms, 2),
             original_dimensions=(target_w, target_h),
             result_dimensions=(target_w, target_h),
             effects_applied=effects_applied,
-        )
+        ), output_bytes
 
     # ------------------------------------------------------------------
     # Internal helpers

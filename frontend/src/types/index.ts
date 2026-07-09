@@ -91,6 +91,7 @@ export interface VideoPipelineResponse {
   request_id: string;
   status: 'completed' | 'failed' | 'queued' | 'processing';
   video_base64: string | null;
+  video_url: string | null;
   total_frames: number;
   duration_seconds: number;
   processing_time_ms: number;
